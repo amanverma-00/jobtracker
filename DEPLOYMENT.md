@@ -10,6 +10,8 @@ plus a Render Postgres database. Set these additional web-service variables:
 
 - `RUN_REMINDER_WORKER=true`
 - `RABBITMQ_URL` from a CloudAMQP Little Lemur instance
+- `RESEND_API_KEY`
+- `RESEND_FROM` (use `onboarding@resend.dev` for testing)
 - `GMAIL_USER`
 - `GMAIL_APP_PASSWORD`
 - `GMAIL_FROM`
@@ -18,6 +20,10 @@ Set the API's exact `CORS_ORIGIN` to the Vercel dashboard URL. Free Render
 services can sleep, and free Render Postgres databases are temporary, so this
 arrangement is for testing and small personal use. Export or migrate the
 database before the free database expires.
+
+Render Free blocks outbound SMTP ports 465 and 587. Use Resend's HTTPS API for
+reminders on the free service. Gmail SMTP remains available for local Docker
+and paid Render services.
 
 ## Prerequisites
 

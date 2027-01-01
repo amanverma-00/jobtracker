@@ -6,12 +6,29 @@ import type { Pool } from 'pg';
 import { dispatchDueReminders, deliverReminder } from '../src/reminders.js';
 import type { ReminderMessage, ReminderEmail } from '../src/reminders.js';
 import { sendGmailEmail } from '../src/gmail.js';
+import { sendResendEmail } from '../src/resend.js';
 
 test('Gmail transport receives the reminder email fields', async () => {
   const sent: Record<string, unknown>[] = [];
   const email = { to: 'test@example.com', subject: 'Follow up', text: 'Job details' };
   await sendGmailEmail({ sendMail: async (message) => { sent.push(message as Record<string, unknown>); return { messageId: 'mail-123' }; } }, 'owner@gmail.com', email);
   assert.deepEqual(sent[0], { from: 'owner@gmail.com', to: 'test@example.com', subject: 'Follow up', text: 'Job details' });
+});
+
+test('Resend transport sends the reminder email through HTTPS', async () => {
+  let request: { url: string; init?: RequestInit } | undefined;
+  const fetchStub = (async (url, init) => {
+    request = { url: String(url), init };
+    return new Response(JSON.stringify({ id: 're_123' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+  await sendResendEmail('re_test', 'onboarding@resend.dev', {
+    to: 'test@example.com', subject: 'Follow up', text: 'Job details',
+  }, fetchStub);
+  assert.equal(request?.url, 'https://api.resend.com/emails');
+  assert.equal(request?.init?.headers && (request.init.headers as Record<string, string>).Authorization, 'Bearer re_test');
+  assert.deepEqual(JSON.parse(String(request?.init?.body)), {
+    from: 'onboarding@resend.dev', to: ['test@example.com'], subject: 'Follow up', text: 'Job details',
+  });
 });
 
 test('reminder dispatch and delivery: due, stale, retry and sent once', async () => {

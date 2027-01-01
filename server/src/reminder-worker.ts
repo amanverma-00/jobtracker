@@ -6,19 +6,30 @@ import { connectDB, pool } from './config/db.js';
 import { dispatchDueReminders, deliverReminder } from './reminders.js';
 import type { ReminderMessage } from './reminders.js';
 import { createGmailTransport, sendGmailEmail } from './gmail.js';
+import { sendResendEmail } from './resend.js';
 
 dotenv.config({ quiet: true });
 const config = z.object({
   RABBITMQ_URL: z.string().url().default('amqp://guest:guest@localhost:5672'),
-  GMAIL_USER: z.string().email(),
-  GMAIL_APP_PASSWORD: z.string().min(1),
+  GMAIL_USER: z.string().email().optional(),
+  GMAIL_APP_PASSWORD: z.string().min(1).optional(),
   GMAIL_FROM: z.string().email().optional(),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  RESEND_FROM: z.string().email().optional(),
   WORKER_HEALTH_PORT: z.coerce.number().int().min(1).max(65535).default(3003),
   REMINDER_QUEUE_PREFIX: z.string().regex(/^[a-zA-Z0-9_.-]{1,80}$/).default('trackit.reminders'),
+}).superRefine((value, context) => {
+  const gmailReady = Boolean(value.GMAIL_USER && value.GMAIL_APP_PASSWORD);
+  const resendReady = Boolean(value.RESEND_API_KEY && value.RESEND_FROM);
+  if (!gmailReady && !resendReady) {
+    context.addIssue({ code: 'custom', message: 'Configure Resend (RESEND_API_KEY and RESEND_FROM) or Gmail SMTP credentials.' });
+  }
 }).parse(process.env);
 await connectDB();
-const gmail = createGmailTransport(config.GMAIL_USER, config.GMAIL_APP_PASSWORD);
-const from = config.GMAIL_FROM || config.GMAIL_USER;
+const gmail = config.RESEND_API_KEY || !config.GMAIL_USER || !config.GMAIL_APP_PASSWORD
+  ? null
+  : createGmailTransport(config.GMAIL_USER, config.GMAIL_APP_PASSWORD);
+const from = config.RESEND_FROM || config.GMAIL_FROM || config.GMAIL_USER!;
 const connection = await amqp.connect(config.RABBITMQ_URL);
 const channel = await connection.createConfirmChannel();
 const readyQueue = `${config.REMINDER_QUEUE_PREFIX}.ready`;
@@ -58,7 +69,11 @@ await channel.consume(readyQueue, async (raw) => {
     if (!Number.isSafeInteger(message.applicationId) || !Number.isSafeInteger(message.version))
       throw new Error('Invalid reminder message');
     await deliverReminder(pool, message, async ({ to, subject, text }) => {
-      await sendGmailEmail(gmail, from, { to, subject, text });
+      if (config.RESEND_API_KEY) {
+        await sendResendEmail(config.RESEND_API_KEY, from, { to, subject, text });
+      } else {
+        await sendGmailEmail(gmail!, from, { to, subject, text });
+      }
     });
     channel.ack(raw);
   } catch (error) {
