@@ -21,8 +21,8 @@ export function gmailSender(env: NodeJS.ProcessEnv, request: typeof fetch = fetc
         const auth = await request('https://oauth2.googleapis.com/token', {
           method: 'POST', body: credentials, signal: AbortSignal.timeout(15000),
         });
-        if (!auth.ok) throw new Error(`Gmail OAuth refresh failed (${auth.status})`);
         const data = await auth.json();
+        if (!auth.ok) throw new Error(`Gmail OAuth refresh failed (${auth.status}): ${data?.error || 'unknown error'}`);
         if (!data?.access_token) throw new Error('Missing Gmail access token');
         token = data.access_token;
         expires = Date.now() + (Number(data.expires_in || 0) - 60) * 1000;
