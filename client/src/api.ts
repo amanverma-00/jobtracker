@@ -49,8 +49,9 @@ export async function api<T>(
   options: RequestInit = {},
 ): Promise<T> {
   let response: Response;
+  const apiOrigin = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
   try {
-    response = await fetch(`/api${path}`, {
+    response = await fetch(`${apiOrigin}/api${path}`, {
       ...options,
       signal: options.signal ?? AbortSignal.timeout(15000),
       headers: {
