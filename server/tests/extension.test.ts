@@ -25,10 +25,10 @@ test('installed extension: register, capture, retain draft, save, duplicate and 
   const background = await readFile(path.join(extensionPath, 'background.js'), 'utf8');
   await writeFile(path.join(extensionPath, 'background.js'), background);
   const extensionConfig = await readFile(path.join(extensionPath, 'config.js'), 'utf8');
-  await writeFile(path.join(extensionPath, 'config.js'), extensionConfig.replace('http://localhost:3002', api));
+  await writeFile(path.join(extensionPath, 'config.js'), extensionConfig.replace('http://localhost:8080', api));
   const manifest = JSON.parse(await readFile(path.join(extensionPath, 'manifest.json'), 'utf8'));
   // Keep the shipped LinkedIn permission. Only the test API port differs.
-  manifest.host_permissions = manifest.host_permissions.map((host: string) => host === 'http://localhost:3002/*' ? `${api}/*` : host);
+  manifest.host_permissions = manifest.host_permissions.map((host: string) => host === 'http://localhost:8080/*' ? `${api}/*` : host);
   assert.ok(manifest.host_permissions.includes('https://www.linkedin.com/*'));
   await writeFile(path.join(extensionPath, 'manifest.json'), JSON.stringify(manifest));
   const context = await chromium.launchPersistentContext(path.join(directory, 'profile'), {
@@ -43,7 +43,7 @@ test('installed extension: register, capture, retain draft, save, duplicate and 
   const errors: string[] = [];
   popup.on('pageerror', (error) => errors.push(error.message));
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
-  assert.equal(await popup.locator('.source').textContent(), 'LinkedIn · v0.1.2');
+  assert.equal(await popup.locator('.source').textContent(), 'LinkedIn · v0.1.3');
   await popup.locator('#email').fill('browser@example.com');
   await popup.locator('#password').fill('browser-test-password');
   await popup.getByRole('button', { name: 'Create account' }).click();
@@ -60,7 +60,7 @@ test('installed extension: register, capture, retain draft, save, duplicate and 
   await popup.evaluate(() => (document.querySelector('#capture') as HTMLButtonElement).click());
   await popup.locator('#job-form').waitFor({ state: 'visible' });
   assert.equal(await popup.locator('#job-link').textContent(), 'linkedin.com/jobs/view/123/');
-  assert.equal(await popup.evaluate(async () => (await (globalThis as any).chrome.storage.local.get('draft')).draft.captureReport.extensionVersion), '0.1.2');
+  assert.equal(await popup.evaluate(async () => (await (globalThis as any).chrome.storage.local.get('draft')).draft.captureReport.extensionVersion), '0.1.3');
   assert.equal(await popup.locator('[name="title"], [name="company"], [name="description"], [name="salaryText"]').count(), 0);
   await popup.locator('[name="notes"]').fill('Ask about the team');
   await popup.locator('[name="status"]').selectOption('applied');

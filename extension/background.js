@@ -16,7 +16,7 @@ async function request(path, body, method = 'POST') {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(15000),
     });
-  } catch { throw new Error('Cannot reach Trackit. Start the backend on localhost:3002 and try again.'); }
+  } catch { throw new Error(`Cannot reach Trackit at ${API}. Start the dashboard and try again.`); }
   const data = await response.json().catch(() => ({}));
   if (response.status === 401) await chrome.storage.local.remove('session');
   if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
