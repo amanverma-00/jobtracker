@@ -4,7 +4,9 @@ dist/
 !.env.example
 .cache/
 *.log
-
+DESIGN.md
+PRODUCT.md
+docs/
 # Local browser review and design-tool output
 .impeccable/
 .playwright/
