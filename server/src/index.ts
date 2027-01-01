@@ -2,6 +2,20 @@ import { env } from './config/env.js';
 import { connectDB, pool } from './config/db.js';
 import { createApp } from './app.js';
 import { createRepository } from './repository.js';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+let stopping = false;
+let reminderWorker: ReturnType<typeof spawn> | undefined;
+if (process.env.RUN_REMINDER_WORKER === 'true') {
+  reminderWorker = spawn(process.execPath, [fileURLToPath(new URL('./reminder-worker.js', import.meta.url))], {
+    stdio: 'inherit',
+    env: process.env,
+  });
+  reminderWorker.on('exit', (code, signal) => {
+    if (code !== 0 && !stopping) console.error(`Reminder worker exited (${code ?? signal}).`);
+  });
+}
 
 try {
   await connectDB();
@@ -14,10 +28,10 @@ try {
     await pool.end();
     process.exitCode = 1;
   });
-  let stopping = false;
   const shutdown = () => {
     if (stopping) return;
     stopping = true;
+    reminderWorker?.kill('SIGTERM');
     server.close(() => { void pool.end(); });
   };
   process.once('SIGINT', shutdown);

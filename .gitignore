@@ -30,3 +30,15 @@ Thumbs.db
 *.tmp
 *.temp
 coverage/
+
+# Local/private documentation and credentials
+*.local.md
+*.private.md
+*.secret
+*.pem
+*.key
+*.p12
+*.sqlite
+*.sqlite3
+*.db
+.vercel/

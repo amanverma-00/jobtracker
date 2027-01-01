@@ -2,6 +2,23 @@
 
 Phase 1 uses Docker Compose so the API, dashboard, PostgreSQL, RabbitMQ, and reminder worker run as one stack. The Compose file is provider-neutral and can run on a VM or a container host.
 
+## Free Render deployment
+
+For a no-cost test deployment, use the checked-in `render.yaml` blueprint. It
+creates one Render web service that runs the API and reminder worker together,
+plus a Render Postgres database. Set these additional web-service variables:
+
+- `RUN_REMINDER_WORKER=true`
+- `RABBITMQ_URL` from a CloudAMQP Little Lemur instance
+- `GMAIL_USER`
+- `GMAIL_APP_PASSWORD`
+- `GMAIL_FROM`
+
+Set the API's exact `CORS_ORIGIN` to the Vercel dashboard URL. Free Render
+services can sleep, and free Render Postgres databases are temporary, so this
+arrangement is for testing and small personal use. Export or migrate the
+database before the free database expires.
+
 ## Prerequisites
 
 - Docker Engine with Compose v2.
