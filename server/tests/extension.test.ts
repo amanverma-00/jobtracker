@@ -23,7 +23,9 @@ test('installed extension: register, capture, retain draft, save, duplicate and 
   const extensionPath = path.join(directory, 'extension');
   await cp(path.resolve('../extension'), extensionPath, { recursive: true });
   const background = await readFile(path.join(extensionPath, 'background.js'), 'utf8');
-  await writeFile(path.join(extensionPath, 'background.js'), background.replace('http://localhost:3002', api));
+  await writeFile(path.join(extensionPath, 'background.js'), background);
+  const extensionConfig = await readFile(path.join(extensionPath, 'config.js'), 'utf8');
+  await writeFile(path.join(extensionPath, 'config.js'), extensionConfig.replace('http://localhost:3002', api));
   const manifest = JSON.parse(await readFile(path.join(extensionPath, 'manifest.json'), 'utf8'));
   // Keep the shipped LinkedIn permission. Only the test API port differs.
   manifest.host_permissions = manifest.host_permissions.map((host: string) => host === 'http://localhost:3002/*' ? `${api}/*` : host);

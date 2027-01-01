@@ -1,6 +1,7 @@
 import { extractLinkedInJob } from './linkedin.js';
+import { API_URL } from './config.js';
 
-const API = 'http://localhost:3002';
+const API = API_URL.replace(/\/$/, '');
 const initializeStorage = () => chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 chrome.runtime.onInstalled.addListener(() => { void initializeStorage(); });
 chrome.runtime.onStartup.addListener(() => { void initializeStorage(); });

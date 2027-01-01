@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import { createServer } from 'node:http';
 import amqp from 'amqplib';
 import { z } from 'zod';
 import { connectDB, pool } from './config/db.js';
@@ -12,6 +13,7 @@ const config = z.object({
   GMAIL_USER: z.string().email(),
   GMAIL_APP_PASSWORD: z.string().min(1),
   GMAIL_FROM: z.string().email().optional(),
+  WORKER_HEALTH_PORT: z.coerce.number().int().min(1).max(65535).default(3003),
   REMINDER_QUEUE_PREFIX: z.string().regex(/^[a-zA-Z0-9_.-]{1,80}$/).default('trackit.reminders'),
 }).parse(process.env);
 await connectDB();
@@ -34,11 +36,15 @@ async function publish(queue: string, message: ReminderMessage, attempts = 0) {
   await channel.waitForConfirms();
 }
 let polling = false;
+let lastPollAt = 0;
+let workerReady = false;
+let rabbitConnected = true;
 async function poll() {
   if (polling) return;
   polling = true;
   try {
     await dispatchDueReminders(pool, (message) => publish(readyQueue, message));
+    lastPollAt = Date.now();
   } catch (error) {
     console.error('Reminder dispatch failed:', error);
   } finally {
@@ -70,16 +76,28 @@ await channel.consume(readyQueue, async (raw) => {
     }
   }
 }, { noAck: false });
+workerReady = true;
+const healthServer = createServer((request, response) => {
+  if (request.url !== '/health') {
+    response.writeHead(404).end();
+    return;
+  }
+  const healthy = workerReady && rabbitConnected && Date.now() - lastPollAt < 90_000;
+  response.writeHead(healthy ? 200 : 503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  response.end(JSON.stringify({ status: healthy ? 'ok' : 'unavailable', lastPollAt: lastPollAt ? new Date(lastPollAt).toISOString() : null }));
+});
+healthServer.listen(config.WORKER_HEALTH_PORT, '0.0.0.0');
 const timer = setInterval(() => { void poll(); }, 30_000);
 void poll();
 console.log('Trackit reminder worker running.');
 let stopping = false;
-connection.on('error', (error) => { console.error('RabbitMQ connection error:', error); });
-connection.on('close', () => { if (!stopping) process.exit(1); });
+connection.on('error', (error) => { rabbitConnected = false; console.error('RabbitMQ connection error:', error); });
+connection.on('close', () => { rabbitConnected = false; if (!stopping) process.exit(1); });
 async function shutdown() {
   if (stopping) return;
   stopping = true;
   clearInterval(timer);
+  healthServer.close();
   await channel.close().catch(() => undefined);
   await connection.close().catch(() => undefined);
   await pool.end();

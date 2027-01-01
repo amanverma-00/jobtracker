@@ -4,6 +4,8 @@ A local-development Chrome/Edge extension that captures the LinkedIn job current
 
 ## Web dashboard
 
+For the containerized production stack, see [DEPLOYMENT.md](DEPLOYMENT.md). The local development commands below remain useful for isolated frontend and backend work.
+
 Start the API on port 3002 using the instructions below. In a second terminal, run these commands.
 
 ```powershell

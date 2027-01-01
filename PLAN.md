@@ -19,6 +19,9 @@ Implemented:
 - One-time email reminders through Gmail SMTP.
 - RabbitMQ reminder dispatch, retries, cancellation checks, and stale-message protection.
 - Automated API, browser, extraction, reminder, and PostgreSQL tests.
+- Phase 1 container artifacts: API and worker Docker images, Nginx dashboard image, PostgreSQL/RabbitMQ Compose stack, production environment template, and worker health endpoint.
+
+Phase 1 status: deployment infrastructure is implemented and locally build-verified. A public host, HTTPS proxy, and deployed end-to-end verification are still pending.
 
 Repository:
 
