@@ -4,6 +4,34 @@ Phase 1 uses Docker Compose so the API, dashboard, PostgreSQL, RabbitMQ, and rem
 
 ## Free Render deployment
 
+### Gmail API and Supabase Cron for the existing jobtracker service
+
+1. In Google Cloud enable Gmail API. Configure OAuth consent for the sender.
+   External Testing refresh tokens for Gmail expire after seven days.
+   For sustained operation switch to Production and follow Google's verification requirements.
+2. Create a Web application OAuth client with authorized redirect URI
+   `https://developers.google.com/oauthplayground`. In OAuth Playground settings
+   select your own OAuth credentials and offline access. Authorize only
+   `https://www.googleapis.com/auth/gmail.send` as the sending account.
+   Exchange the authorization code for tokens.
+3. Set GMAIL_USER to the authorized address and add GMAIL_CLIENT_ID,
+   GMAIL_CLIENT_SECRET and GMAIL_REFRESH_TOKEN together in Render. Keep
+   RUN_REMINDER_WORKER=true and the existing database and RabbitMQ URLs.
+   Save and deploy. OAuth takes precedence over legacy providers. Partial OAuth
+   configuration stops the worker. Pending overdue reminders can send on startup.
+4. In Supabase enable pg_cron and pg_net. Run server/ops/supabase-reminders.sql
+   in SQL Editor on the Trackit project only. The job checks each minute and
+   calls the public health URL only for due, unclaimed or expired claims.
+   On startup the worker immediately polls and then polls every 30 seconds.
+   Cold starts can delay mail. To disable run
+   `select cron.unschedule('trackit-due-reminders');`
+5. Test with an inbox you control distinct from the sender. Schedule a reminder
+   25 minutes ahead, close the app and check the inbox. Compare with a canceled
+   reminder. Check cron.job_run_details, net._http_response and Render logs.
+   Gmail API acceptance does not confirm inbox delivery.
+
+### Legacy Resend setup
+
 For a no-cost test deployment, use the checked-in `render.yaml` blueprint. It
 creates one Render web service that runs the API and reminder worker together,
 plus a Render Postgres database. Set these additional web-service variables:

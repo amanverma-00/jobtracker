@@ -7,8 +7,10 @@ import { dispatchDueReminders, deliverReminder } from './reminders.js';
 import type { ReminderMessage } from './reminders.js';
 import { createGmailTransport, sendGmailEmail } from './gmail.js';
 import { sendResendEmail } from './resend.js';
+import { gmailSender } from './gmail-api.js';
 
 dotenv.config({ quiet: true });
+const sendViaApi = gmailSender(process.env);
 const config = z.object({
   RABBITMQ_URL: z.string().url().default('amqp://guest:guest@localhost:5672'),
   GMAIL_USER: z.string().email().optional(),
@@ -21,12 +23,12 @@ const config = z.object({
 }).superRefine((value, context) => {
   const gmailReady = Boolean(value.GMAIL_USER && value.GMAIL_APP_PASSWORD);
   const resendReady = Boolean(value.RESEND_API_KEY && value.RESEND_FROM);
-  if (!gmailReady && !resendReady) {
+  if (!sendViaApi && !gmailReady && !resendReady) {
     context.addIssue({ code: 'custom', message: 'Configure Resend (RESEND_API_KEY and RESEND_FROM) or Gmail SMTP credentials.' });
   }
 }).parse(process.env);
 await connectDB();
-const gmail = config.RESEND_API_KEY || !config.GMAIL_USER || !config.GMAIL_APP_PASSWORD
+const gmail = sendViaApi || config.RESEND_API_KEY || !config.GMAIL_USER || !config.GMAIL_APP_PASSWORD
   ? null
   : createGmailTransport(config.GMAIL_USER, config.GMAIL_APP_PASSWORD);
 const from = config.RESEND_FROM || config.GMAIL_FROM || config.GMAIL_USER!;
@@ -69,7 +71,10 @@ await channel.consume(readyQueue, async (raw) => {
     if (!Number.isSafeInteger(message.applicationId) || !Number.isSafeInteger(message.version))
       throw new Error('Invalid reminder message');
     await deliverReminder(pool, message, async ({ to, subject, text }) => {
-      if (config.RESEND_API_KEY) {
+      if (sendViaApi) {
+        await sendViaApi({ to, subject, text });
+        console.log('Gmail API accepted reminder.');
+      } else if (config.RESEND_API_KEY) {
         await sendResendEmail(config.RESEND_API_KEY, from, { to, subject, text });
       } else {
         await sendGmailEmail(gmail!, from, { to, subject, text });

@@ -43,15 +43,21 @@ test('reminder dispatch and delivery: due, stale, retry and sent once', async ()
     const connection = { query: (sql: string, values?: unknown[]) => db.query(sql, values), release() {} };
     const pool = { ...connection, connect: async () => connection } as unknown as Pool;
     const messages: ReminderMessage[] = [];
+    const cron = await readFile(new URL('../ops/supabase-reminders.sql', import.meta.url), 'utf8');
+    const due = cron.split('$job$')[1]!.split('where exists')[1]!;
+    const wake = async () => (await db.query('select 1 where exists ' + due)).rows.length;
+    assert.equal(await wake(), 1);
     await assert.rejects(dispatchDueReminders(pool, async () => { throw new Error('RabbitMQ unavailable'); }));
     assert.equal((await db.query<{ reminderDispatchedAt: Date | null }>('SELECT "reminderDispatchedAt" FROM applications')).rows[0]?.reminderDispatchedAt, null);
     assert.equal(await dispatchDueReminders(pool, async (value) => { messages.push(value); }), 1);
     assert.equal(await dispatchDueReminders(pool, async (value) => { messages.push(value); }), 0);
+    assert.equal(await wake(), 0);
     const emails: ReminderEmail[] = [];
     await assert.rejects(deliverReminder(pool, messages[0]!, async () => { throw new Error('SMTP unavailable'); }));
     assert.equal((await db.query<{ reminderSent: boolean }>('SELECT "reminderSent" FROM applications')).rows[0]?.reminderSent, false);
     assert.equal(await deliverReminder(pool, messages[0]!, async (email) => { emails.push(email); }), true);
     assert.equal(emails.length, 1);
+    assert.equal(await wake(), 0);
     assert.equal(emails[0]?.to, 'test@example.com');
     assert.match(emails[0]!.subject, /Engineer/);
     assert.match(emails[0]!.text, /https:\/\/www.linkedin.com\/jobs\/view\/123\//);
@@ -61,6 +67,7 @@ test('reminder dispatch and delivery: due, stale, retry and sent once', async ()
     assert.equal(await deliverReminder(pool, messages[0]!, async (email) => { emails.push(email); }), false);
     assert.equal(await dispatchDueReminders(pool, async (value) => { messages.push(value); }), 1);
     await db.query('UPDATE applications SET "reminderAt"=NULL, "reminderVersion"="reminderVersion"+1');
+    assert.equal(await wake(), 0);
     assert.equal(await deliverReminder(pool, messages[1]!, async (email) => { emails.push(email); }), false);
     assert.equal(emails.length, 1);
   } finally { await db.close(); }
