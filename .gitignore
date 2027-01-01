@@ -1,0 +1,26 @@
+node_modules/
+dist/
+.env
+!.env.example
+.cache/
+*.log
+
+# Local browser review and design-tool output
+.impeccable/
+.playwright/
+
+# Crawlee/PGlite/local runtime data
+server/storage/
+server/.cache/
+client/.cache/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Temporary archives and reports
+*.tmp
+*.temp
+coverage/

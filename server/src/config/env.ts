@@ -1,0 +1,17 @@
+import dotenv from 'dotenv';
+import { envSchema } from '../configuration.js';
+dotenv.config({ quiet: true });
+
+const parseEnv = () => {
+  const parsed = envSchema.safeParse(process.env);
+
+  if (!parsed.success) {
+    console.error('❌ Invalid environment variables:');
+    console.error(JSON.stringify(parsed.error.format(), null, 2));
+    process.exit(1);
+  }
+
+  return parsed.data;
+};
+
+export const env = parseEnv();

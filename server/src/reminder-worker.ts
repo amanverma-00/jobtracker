@@ -1,0 +1,88 @@
+import dotenv from 'dotenv';
+import amqp from 'amqplib';
+import { z } from 'zod';
+import { connectDB, pool } from './config/db.js';
+import { dispatchDueReminders, deliverReminder } from './reminders.js';
+import type { ReminderMessage } from './reminders.js';
+import { createGmailTransport, sendGmailEmail } from './gmail.js';
+
+dotenv.config({ quiet: true });
+const config = z.object({
+  RABBITMQ_URL: z.string().url().default('amqp://guest:guest@localhost:5672'),
+  GMAIL_USER: z.string().email(),
+  GMAIL_APP_PASSWORD: z.string().min(1),
+  GMAIL_FROM: z.string().email().optional(),
+  REMINDER_QUEUE_PREFIX: z.string().regex(/^[a-zA-Z0-9_.-]{1,80}$/).default('trackit.reminders'),
+}).parse(process.env);
+await connectDB();
+const gmail = createGmailTransport(config.GMAIL_USER, config.GMAIL_APP_PASSWORD);
+const from = config.GMAIL_FROM || config.GMAIL_USER;
+const connection = await amqp.connect(config.RABBITMQ_URL);
+const channel = await connection.createConfirmChannel();
+const readyQueue = `${config.REMINDER_QUEUE_PREFIX}.ready`;
+const retryQueue = `${config.REMINDER_QUEUE_PREFIX}.retry`;
+const failedQueue = `${config.REMINDER_QUEUE_PREFIX}.failed`;
+await channel.assertQueue(readyQueue, { durable: true });
+await channel.assertQueue(retryQueue, { durable: true, messageTtl: 60_000, deadLetterExchange: '', deadLetterRoutingKey: readyQueue });
+await channel.assertQueue(failedQueue, { durable: true });
+await channel.prefetch(1);
+
+async function publish(queue: string, message: ReminderMessage, attempts = 0) {
+  channel.sendToQueue(queue, Buffer.from(JSON.stringify(message)), {
+    persistent: true, contentType: 'application/json', headers: { attempts },
+  });
+  await channel.waitForConfirms();
+}
+let polling = false;
+async function poll() {
+  if (polling) return;
+  polling = true;
+  try {
+    await dispatchDueReminders(pool, (message) => publish(readyQueue, message));
+  } catch (error) {
+    console.error('Reminder dispatch failed:', error);
+  } finally {
+    polling = false;
+  }
+}
+await channel.consume(readyQueue, async (raw) => {
+  if (!raw) return;
+  try {
+    const message = JSON.parse(raw.content.toString()) as ReminderMessage;
+    if (!Number.isSafeInteger(message.applicationId) || !Number.isSafeInteger(message.version))
+      throw new Error('Invalid reminder message');
+    await deliverReminder(pool, message, async ({ to, subject, text }) => {
+      await sendGmailEmail(gmail, from, { to, subject, text });
+    });
+    channel.ack(raw);
+  } catch (error) {
+    console.error('Reminder delivery failed:', error);
+    const attempts = Number(raw.properties.headers?.attempts || 0) + 1;
+    try {
+      channel.sendToQueue(attempts < 10 ? retryQueue : failedQueue, raw.content, {
+        persistent: true, contentType: 'application/json', headers: { attempts },
+      });
+      await channel.waitForConfirms();
+      channel.ack(raw);
+    } catch (queueError) {
+      console.error('Reminder retry publish failed:', queueError);
+      channel.nack(raw, false, true);
+    }
+  }
+}, { noAck: false });
+const timer = setInterval(() => { void poll(); }, 30_000);
+void poll();
+console.log('Trackit reminder worker running.');
+let stopping = false;
+connection.on('error', (error) => { console.error('RabbitMQ connection error:', error); });
+connection.on('close', () => { if (!stopping) process.exit(1); });
+async function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  clearInterval(timer);
+  await channel.close().catch(() => undefined);
+  await connection.close().catch(() => undefined);
+  await pool.end();
+}
+process.once('SIGINT', () => { void shutdown(); });
+process.once('SIGTERM', () => { void shutdown(); });
