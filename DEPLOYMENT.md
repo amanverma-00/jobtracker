@@ -27,6 +27,7 @@ Edit `.env.production` and replace every placeholder:
 - `GMAIL_APP_PASSWORD`: the Gmail App Password, without spaces.
 - `GMAIL_FROM`: normally the same address as `GMAIL_USER`.
 - `WEB_PORT`: the host port used before the HTTPS reverse proxy. The default is `8080`.
+- `API_BIND`: the local host binding for the API. The default `127.0.0.1:3002` keeps it private while allowing the unpacked local extension to use the Docker API.
 
 Do not commit `.env.production`. It is ignored by Git. Never place Gmail credentials in the dashboard or extension.
 
@@ -63,6 +64,8 @@ Do not use `docker compose down -v` unless you intentionally want to delete the 
 ## HTTPS and the extension
 
 The Compose stack serves HTTP. Put an HTTPS reverse proxy or managed TLS proxy in front of the `client` service for a public deployment. Set `CORS_ORIGIN` to the exact HTTPS dashboard origin.
+
+For local Docker testing, the API is available at `http://localhost:3002`, so the current unpacked extension configuration can use the same API as the dashboard. For a public deployment, change `extension/config.js` and the matching manifest host permission to the deployed HTTPS origin; a user's `localhost` is not the server's localhost.
 
 Before publishing the extension:
 
