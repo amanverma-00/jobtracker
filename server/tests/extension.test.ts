@@ -22,14 +22,11 @@ test('installed extension: register, capture, retain draft, save, duplicate and 
   const directory = await mkdtemp(path.resolve('.cache/qa/extension-'));
   const extensionPath = path.join(directory, 'extension');
   await cp(path.resolve('../extension'), extensionPath, { recursive: true });
-  const background = await readFile(path.join(extensionPath, 'background.js'), 'utf8');
-  await writeFile(path.join(extensionPath, 'background.js'), background);
-  const extensionConfig = await readFile(path.join(extensionPath, 'config.js'), 'utf8');
-  await writeFile(path.join(extensionPath, 'config.js'), extensionConfig.replace('http://localhost:8080', api));
+  await writeFile(path.join(extensionPath, 'config.js'), `export const API_URL = ${JSON.stringify(api)};`);
   const manifest = JSON.parse(await readFile(path.join(extensionPath, 'manifest.json'), 'utf8'));
   // Keep the shipped LinkedIn permission. Only the test API port differs.
-  manifest.host_permissions = manifest.host_permissions.map((host: string) => host === 'http://localhost:8080/*' ? `${api}/*` : host);
   assert.ok(manifest.host_permissions.includes('https://www.linkedin.com/*'));
+  manifest.host_permissions = [`${api}/*`, 'https://www.linkedin.com/*'];
   await writeFile(path.join(extensionPath, 'manifest.json'), JSON.stringify(manifest));
   const context = await chromium.launchPersistentContext(path.join(directory, 'profile'), {
     executablePath: process.env.EXTENSION_BROWSER_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
