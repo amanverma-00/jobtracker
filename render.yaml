@@ -2,6 +2,7 @@ services:
   - type: web
     name: trackit-api
     runtime: docker
+    plan: free
     rootDir: server
     dockerfilePath: ./Dockerfile
     dockerCommand: sh -c "node dist/migrate.js && node dist/index.js"
