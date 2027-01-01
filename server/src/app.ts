@@ -24,7 +24,17 @@ export function createApp(
 ) {
   const app = express();
   app.disable("x-powered-by");
-  app.use(cors({ origin: webOrigin }));
+  app.use(cors({
+    origin: (origin, callback) => {
+      // The dashboard has one configured HTTPS origin. MV3 extension requests
+      // have a chrome-extension:// origin and must also reach the API.
+      if (!origin || origin === webOrigin || origin.startsWith("chrome-extension://")) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
+    },
+  }));
   app.use((_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     next();
