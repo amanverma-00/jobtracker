@@ -42,3 +42,24 @@ coverage/
 *.sqlite3
 *.db
 .vercel/
+
+# Keep the public project README, and keep working documents and exports local.
+*.[mM][dD]
+!/README.md
+*.[cC][sS][vV]
+trackit-account*.json
+
+# Local credentials, private keys and database backups
+.envrc
+.npmrc
+.pgpass
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_ed25519
+credentials*.json
+client_secret*.json
+service-account*.json
+*.dump
+*.sql.gz
