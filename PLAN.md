@@ -21,7 +21,13 @@ Implemented:
 - Automated API, browser, extraction, reminder, and PostgreSQL tests.
 - Phase 1 container artifacts: API and worker Docker images, Nginx dashboard image, PostgreSQL/RabbitMQ Compose stack, production environment template, and worker health endpoint.
 
-Phase 1 status: deployment infrastructure is implemented and locally build-verified. A public host, HTTPS proxy, and deployed end-to-end verification are still pending.
+Deployment status: Vercel dashboard, Render API with embedded RabbitMQ worker,
+Supabase PostgreSQL and Cron, and Gmail API are live. The owner confirmed
+LinkedIn capture and email receipt. Local Docker still supports Gmail SMTP.
+The Vercel ZIP was confirmed to target localhost. The client postbuild now
+packages the dashboard API origin and checks the ZIP locally. Release and
+verify the download before inviting users. Still verify idle wake-up,
+rescheduling, cancellation, and account isolation in production.
 
 Repository:
 
@@ -83,18 +89,20 @@ Acceptance criteria:
 
 ## Phase 3: Job workflow improvements
 
+Add a short manual check to [CHECKLIST.md](CHECKLIST.md) as each feature ships locally. Leave boxes unchecked until manual review.
+
 Goal: make the tracker useful during a daily job search.
 
 Planned features:
 
-- Tags such as `Remote`, `Frontend`, and `High priority`.
-- Kanban board for application stages.
-- Upcoming reminders page.
-- Snooze reminder action.
-- Reminder delivery history and failure state.
-- CSV export and import.
-- Bulk status updates.
-- Duplicate-job detection with a clear merge decision.
+- [x] Custom tags and priority levels in application details, list rows and search (implemented locally).
+- [x] Kanban board for active application stages with drag and drop and a status menu (implemented locally).
+- [x] Upcoming reminders page with local times and access to application details.
+- [x] Snooze by one hour, 24 hours or seven days.
+- [x] Email attempt history and failure state. Sent indicates provider acceptance only.
+- [x] CSV export and import with preview, validation and duplicate skipping. All five supported sites. Up to 5,000 rows and 10 MB per file.
+- [x] Bulk status updates and archiving for up to 20 jobs on the current page, with confirmation and per-job history.
+- [x] Review matching title and company pairs. Keep both or merge notes and tags while archiving the other job.
 
 Acceptance criteria:
 
@@ -109,13 +117,15 @@ Goal: make accounts safer and easier to manage.
 
 Planned features:
 
-- Email verification.
-- Password reset.
-- Secure production cookies or an equivalent hardened session strategy.
-- Session revocation for all devices.
-- Account deletion.
-- Account data export.
-- More explicit rate limiting and audit logging.
+- [x] Optional email verification from Account settings using a single-use code.
+- [x] Password recovery with 15-minute codes and session revocation.
+- [x] Dashboard sessions require a bearer fragment and an HttpOnly, SameSite Strict cookie. HTTPS origins use Secure cookies. Extension bearer sessions remain independent.
+- [x] Sign out everywhere.
+- [x] Password-confirmed deletion removes private account rows. Shared listings remain.
+- [x] Private JSON export of profile, applications, history, reminders and security events.
+- [x] Per-process network and target limits, code cooldowns and recent security activity.
+
+Local implementation only. Apply migration 006 and configure mail on the API. Keep the Vercel API rewrite aligned with VITE_API_URL. Verify real email and cookie forwarding after deployment. Use shared rate limits before scaling to multiple API processes.
 
 Acceptance criteria:
 
@@ -130,11 +140,10 @@ Goal: expand capture after LinkedIn remains stable in production.
 
 Order:
 
-1. Indeed.
-2. Wellfound.
-3. Naukri.
-4. Greenhouse.
-5. Lever.
+1. Indeed — implemented locally in extension 0.2.0 for Indeed India and www.indeed.com. Direct listings, selected results, CSV and dashboard links passed controlled tests. Live layout verification pending.
+2. Naukri — direct job-listings pages implemented and fixture-tested. Check a live job manually.
+3. Wellfound — direct /jobs/ listings implemented and fixture-tested. Check a live job manually.
+4. Greenhouse — hosted US and EU job URLs, including legacy boards links. Tested with fixtures and two public HTML samples.
 
 For each website:
 
@@ -143,6 +152,12 @@ For each website:
 - Validate the URL and source website on the server.
 - Add controlled browser fixtures for title, company, location, salary, details, and description.
 - Add capture failure messages that explain what the user should do.
+
+Phase 5 is implemented locally in extension 0.6.0. All five extractors are bundled. Test live capture before release. Custom employer domains and embedded application forms are outside the current scope.
+
+Migration 007 prevents duplicate Naukri and Wellfound records when a listing's title changes in the URL. Greenhouse uses canonical hosted listing URLs without tracking parameters.
+
+After changing extension sources, run `npm run bundle:extension` in `client` to refresh the checked-in ZIP, then run `npm run build` to test the download.
 
 Acceptance criteria:
 

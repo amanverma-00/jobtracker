@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { hashPassword } from '../src/security.js';
 import dotenv from 'dotenv';
 import pg from 'pg';
 import { envSchema } from '../src/configuration.js';
@@ -39,10 +40,11 @@ test('running backend: auth through persisted job capture', { timeout: 120000 },
   await t.test('compiled server reports database readiness', async () => {
     assert.equal((await request('/health')).status, 200);
   });
-  await t.test('register a temporary account', async () => {
+  await t.test('reject unverified registration and seed a temporary login fixture', async () => {
     const result = await request('/api/auth/register', { email, password });
-    assert.equal(result.status, 201); registered = true;
-    token = result.data.token;
+    assert.equal(result.status, 400);
+    await pool.query('INSERT INTO users (email,password,"verifiedAt") VALUES ($1,$2,NOW())', [email, await hashPassword(password)]);
+    registered = true;
   });
   await t.test('log in with the new credentials', async () => {
     const result = await request('/api/auth/login', { email, password });

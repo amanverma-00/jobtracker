@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import type { Pool } from 'pg';
+import { createRepository } from '../src/repository.js';
 import { dispatchDueReminders, deliverReminder } from '../src/reminders.js';
 import type { ReminderMessage, ReminderEmail } from '../src/reminders.js';
 import { sendGmailEmail } from '../src/gmail.js';
@@ -36,6 +37,7 @@ test('reminder dispatch and delivery: due, stale, retry and sent once', async ()
   try {
     await db.exec(await readFile(new URL('../migrations/001_linkedin_capture.sql', import.meta.url), 'utf8'));
     await db.exec(await readFile(new URL('../migrations/002_email_reminders.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('../migrations/004_reminder_attempts.sql', import.meta.url), 'utf8'));
     await db.query("INSERT INTO users (email,password) VALUES ('test@example.com','hash')");
     await db.query("INSERT INTO \"jobListings\" (url,title) VALUES ('https://www.linkedin.com/jobs/view/123/','Engineer')");
     await db.query(`INSERT INTO applications ("userId","jobListingId",snapshot,"reminderAt")
@@ -54,11 +56,18 @@ test('reminder dispatch and delivery: due, stale, retry and sent once', async ()
     assert.equal(await wake(), 0);
     const emails: ReminderEmail[] = [];
     await assert.rejects(deliverReminder(pool, messages[0]!, async () => { throw new Error('SMTP unavailable'); }));
+    const repo = createRepository(pool);
+    assert.equal((await repo.reminders(1)).reminders[0].state, 'failed');
+    assert.deepEqual((await repo.reminders(2)).history, []);
     assert.equal((await db.query<{ reminderSent: boolean }>('SELECT "reminderSent" FROM applications')).rows[0]?.reminderSent, false);
     assert.equal(await deliverReminder(pool, messages[0]!, async (email) => { emails.push(email); }), true);
     assert.equal(emails.length, 1);
     assert.equal(await wake(), 0);
     assert.equal(emails[0]?.to, 'test@example.com');
+    const report = await repo.reminders(1);
+    assert.equal(report.reminders[0].state, 'sent');
+    assert.deepEqual(report.history.map(item => item.sent), [true, false]);
+    assert.equal(await repo.snooze(1, 1, messages[0]!.version, 1), undefined);
     assert.match(emails[0]!.subject, /Engineer/);
     assert.match(emails[0]!.text, /https:\/\/www.linkedin.com\/jobs\/view\/123\//);
     assert.equal(await deliverReminder(pool, messages[0]!, async (email) => { emails.push(email); }), false);
@@ -66,7 +75,9 @@ test('reminder dispatch and delivery: due, stale, retry and sent once', async ()
     await db.query('UPDATE applications SET "reminderAt"=NOW()-INTERVAL \'1 minute\', "reminderSent"=FALSE, "reminderVersion"="reminderVersion"+1, "reminderDispatchedAt"=NULL');
     assert.equal(await deliverReminder(pool, messages[0]!, async (email) => { emails.push(email); }), false);
     assert.equal(await dispatchDueReminders(pool, async (value) => { messages.push(value); }), 1);
-    await db.query('UPDATE applications SET "reminderAt"=NULL, "reminderVersion"="reminderVersion"+1');
+    const delayed = await repo.snooze(1, 1, messages[1]!.version, 1);
+    assert.ok(new Date(delayed.reminderAt).getTime() > Date.now() + 3500000);
+    assert.equal((await repo.reminders(1)).reminders[0].state, 'scheduled');
     assert.equal(await wake(), 0);
     assert.equal(await deliverReminder(pool, messages[1]!, async (email) => { emails.push(email); }), false);
     assert.equal(emails.length, 1);

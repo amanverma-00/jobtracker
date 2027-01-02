@@ -37,12 +37,13 @@ test('real PostgreSQL integration in an isolated schema', { timeout: 180000 }, a
   await t.test('migration applies and can be repeated', async () => {
     const client = await db.connect();
     try {
-      await client.query('BEGIN'); await client.query(migration); await client.query(reminderMigration); await client.query('COMMIT');
-      await client.query('BEGIN'); await client.query(migration); await client.query(reminderMigration); await client.query('COMMIT');
+      await client.query('BEGIN'); await client.query(migration); await client.query(reminderMigration); await client.query(await readFile('migrations/003_application_labels.sql', 'utf8')); await client.query(await readFile('migrations/004_reminder_attempts.sql', 'utf8')); await client.query(await readFile('migrations/005_duplicate_decisions.sql', 'utf8')); await client.query(await readFile('migrations/006_account_security.sql', 'utf8')); await client.query(await readFile('migrations/007_listing_identity.sql', 'utf8')); await client.query('COMMIT');
+      await client.query('BEGIN'); await client.query(migration); await client.query(reminderMigration); await client.query(await readFile('migrations/003_application_labels.sql', 'utf8')); await client.query(await readFile('migrations/004_reminder_attempts.sql', 'utf8')); await client.query(await readFile('migrations/005_duplicate_decisions.sql', 'utf8')); await client.query(await readFile('migrations/006_account_security.sql', 'utf8')); await client.query(await readFile('migrations/007_listing_identity.sql', 'utf8')); await client.query('COMMIT');
     } finally { client.release(); }
     assert.equal(await repository.isReady(), true);
   });
-  const server = createApp(repository).listen(0, '127.0.0.1');
+  let code = '';
+  const server = createApp(repository, undefined, async mail => { code = mail.text.match(/\d{6}/)![0]; }).listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const address = server.address(); assert.ok(address && typeof address !== 'string');
@@ -57,8 +58,9 @@ test('real PostgreSQL integration in an isolated schema', { timeout: 180000 }, a
   }
   let token = '';
   await t.test('concurrent registration creates one account and one session', async () => {
-    const results = await Promise.all(Array.from({ length: 3 }, () => request('/api/auth/register', { email: 'race@example.com', password: 'concurrent-test-password' })));
-    assert.deepEqual(results.map((result) => result.status).sort(), [201, 409, 409]);
+    await request('/api/auth/signup-code', { email: 'race@example.com' });
+    const results = await Promise.all(Array.from({ length: 3 }, () => request('/api/auth/register', { email: 'race@example.com', password: 'concurrent-test-password', code })));
+    assert.deepEqual(results.map((result) => result.status).sort(), [201, 400, 400]);
     token = results.find((result) => result.status === 201)!.data.token;
     assert.equal((await db.query('SELECT * FROM users')).rowCount, 1);
     const sessions = (await db.query('SELECT * FROM sessions')).rows;
@@ -75,7 +77,8 @@ test('real PostgreSQL integration in an isolated schema', { timeout: 180000 }, a
     assert.equal((await db.query('SELECT * FROM "applicationStatusHistory"')).rowCount, 1);
   });
   await t.test('independent account snapshots survive concurrent captures', async () => {
-    const other = await request('/api/auth/register', { email: 'other@example.com', password: 'another-test-password' });
+    await request('/api/auth/signup-code', { email: 'other@example.com' });
+    const other = await request('/api/auth/register', { email: 'other@example.com', password: 'another-test-password', code });
     assert.equal(other.status, 201);
     assert.equal((await request('/api/applications', undefined, other.data.token)).data.applications.length, 0);
     const results = await Promise.all([

@@ -24,6 +24,11 @@ test('due reminder travels through RabbitMQ and Gmail SMTP', { timeout: 90000 },
     db = new pg.Pool({ connectionString: process.env.DATABASE_URL, options: `-c search_path=${schema}` });
     await db.query(await readFile(new URL('../migrations/001_linkedin_capture.sql', import.meta.url), 'utf8'));
     await db.query(await readFile(new URL('../migrations/002_email_reminders.sql', import.meta.url), 'utf8'));
+    await db.query(await readFile(new URL('../migrations/003_application_labels.sql', import.meta.url), 'utf8'));
+    await db.query(await readFile(new URL('../migrations/004_reminder_attempts.sql', import.meta.url), 'utf8'));
+    await db.query(await readFile(new URL('../migrations/005_duplicate_decisions.sql', import.meta.url), 'utf8'));
+    await db.query(await readFile(new URL('../migrations/006_account_security.sql', import.meta.url), 'utf8'));
+    await db.query(await readFile(new URL('../migrations/007_listing_identity.sql', import.meta.url), 'utf8'));
     await db.query('INSERT INTO users (email,password) VALUES ($1,\'test\')', [process.env.GMAIL_USER]);
     await db.query("INSERT INTO \"jobListings\" (url,title) VALUES ('https://www.linkedin.com/jobs/view/9876543210/','Reminder test')");
     await db.query(`INSERT INTO applications ("userId","jobListingId",snapshot,"reminderAt")

@@ -1,3 +1,4 @@
+import { accountMail } from './account-mail.js';
 import { env } from './config/env.js';
 import { connectDB, pool } from './config/db.js';
 import { createApp } from './app.js';
@@ -19,7 +20,7 @@ if (process.env.RUN_REMINDER_WORKER === 'true') {
 
 try {
   await connectDB();
-  const app = createApp(createRepository(pool), env.CORS_ORIGIN);
+  const app = createApp(createRepository(pool), env.CORS_ORIGIN, accountMail(process.env));
   const server = app.listen(Number(env.PORT), () => {
     console.log(`Trackit API listening on port ${env.PORT}`);
   });

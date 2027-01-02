@@ -2,7 +2,7 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trackit</title><link rel="stylesheet" href="popup.css"></head>
 <body>
-  <header><div class="brand">trackit<span class="brand-dot">.</span></div><span class="source">LinkedIn edition</span></header>
+  <header><div class="brand">trackit<span class="brand-dot">.</span></div><span class="source"></span></header>
   <main>
     <section id="auth">
       <h1>Keep your next<br>move in sight.</h1>
@@ -11,16 +11,22 @@
         <label>Email<input id="email" type="email" autocomplete="email" maxlength="254" required></label>
         <label>Password<input id="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required aria-describedby="password-hint"></label>
         <small id="password-hint">Use at least 12 characters.</small>
-        <div class="actions"><button type="submit" name="mode" value="login">Sign in</button><button type="submit" name="mode" value="register" class="secondary">Create account</button></div>
+        <div id="auth-actions" class="actions"><button type="submit" name="mode" value="login">Sign in</button><button type="submit" name="mode" value="register" class="secondary">Create account</button></div>
+        <div id="signup-step" hidden>
+          <label>Signup code<input id="signup-code" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}"></label>
+          <button type="submit" class="full">Verify and create account</button>
+          <button type="button" id="resend" class="text-button">Resend code</button>
+          <button type="button" id="back" class="text-button">Back</button>
+        </div>
       </form>
     </section>
     <section id="workspace" hidden>
       <div class="account"><span id="account-email"></span><button id="logout" class="text-button" type="button">Sign out</button></div>
       <h1>Save this role.</h1>
-      <p>Capture the job from LinkedIn. Its details and cleaned description will be saved automatically.</p>
+      <p>Open a listing on LinkedIn, Indeed, Naukri, Wellfound or Greenhouse.</p>
       <button id="capture" type="button" class="full">Capture current job</button>
       <form id="job-form" hidden>
-        <div class="link-card"><span>LinkedIn listing</span><a id="job-link" target="_blank" rel="noopener noreferrer"></a></div>
+        <div class="link-card"><span id="job-source">Job listing</span><a id="job-link" target="_blank" rel="noopener noreferrer"></a></div>
         <ul id="warnings" class="warnings"></ul>
         <label>Application status<select name="status"><option value="saved">Saved for later</option><option value="applied">I have applied</option></select></label>
         <label>Notes<textarea name="notes" rows="4" maxlength="10000" placeholder="A contact, a follow-up, or anything to remember"></textarea></label>

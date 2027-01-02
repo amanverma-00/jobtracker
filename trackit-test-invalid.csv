@@ -1,0 +1,4 @@
+title,url,company,location,status,notes,appliedDate
+Missing URL,,Example Co,Bengaluru,saved,Should be rejected,
+Unsafe URL,https://example.com/jobs/123,Example Co,Remote,saved,Should be rejected,
+Invalid status,https://www.linkedin.com/jobs/view/9876543211/,Example Co,Remote,waiting,Should be rejected,

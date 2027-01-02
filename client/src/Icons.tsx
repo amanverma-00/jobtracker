@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 
 const paths = {
+  account: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M4 21v-1a8 6 0 0 1 16 0v1",
   grid: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   chart: "M4 20V4 M4 20h17 M9 16v-5 M14 16V7 M19 16v-9",
   archive: "M3 4h18v5H3z M5 9v11h14V9 M10 13h4",

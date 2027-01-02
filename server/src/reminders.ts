@@ -41,6 +41,7 @@ export async function deliverReminder(
   send: (email: ReminderEmail) => Promise<void>,
 ) {
   const client = await pool.connect();
+  let committed = false;
   try {
     await client.query('BEGIN');
     const row = (await client.query<{
@@ -60,11 +61,25 @@ export async function deliverReminder(
     const title = row.snapshot?.title || 'Saved job';
     const company = row.snapshot?.company || 'the company';
     const url = row.snapshot?.url || '';
-    await send({
+    const record = (sent: boolean) => client.query(
+      'INSERT INTO "reminderAttempts" ("applicationId",version,"scheduledAt",sent) VALUES ($1,$2,$3,$4)',
+      [message.applicationId, message.version, row.reminderAt, sent],
+    );
+    const email = {
       to: row.email,
       subject: `Trackit reminder: ${title.replace(/[\r\n]/g, ' ').slice(0, 180)}`,
       text: `Your follow-up reminder for ${title} at ${company}.\n\nApplication status: ${row.status}\n${url ? `Job listing: ${url}\n` : ''}\nOpen Trackit to update your application.`,
-    });
+    };
+    try {
+      await send(email);
+    } catch (error) {
+      // Keep the failed attempt when the worker retries. Never store provider responses.
+      await record(false);
+      await client.query('COMMIT');
+      committed = true;
+      throw error;
+    }
+    await record(true);
     await client.query(
       'UPDATE applications SET "reminderSent"=TRUE, "updatedAt"=NOW() WHERE id=$1 AND "reminderVersion"=$2',
       [message.applicationId, message.version],
@@ -72,7 +87,7 @@ export async function deliverReminder(
     await client.query('COMMIT');
     return true;
   } catch (error) {
-    await client.query('ROLLBACK');
+    if (!committed) await client.query('ROLLBACK');
     throw error;
   } finally {
     client.release();

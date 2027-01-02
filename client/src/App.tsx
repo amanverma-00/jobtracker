@@ -1,11 +1,17 @@
 import { useEffect, useState } from "react";
 import Auth from "./Auth";
-import { api, ApiError, date, getSession, labels, statuses } from "./api";
+import Account from "./Account";
+import Board from "./Board";
+import CsvTransfer from "./CsvTransfer";
+import Reminders from "./Reminders";
+import Duplicates from "./Duplicates";
+import { api, ApiError, getSession, labels, statuses } from "./api";
+import JobTable from "./JobTable";
 import type { Analytics, Dashboard, Session, Status } from "./api";
-import { Badge, ExtensionHelp, JobDetail, Monogram } from "./Dialogs";
+import { Badge, ExtensionHelp, JobDetail } from "./Dialogs";
 import { Icon, Mark } from "./Icons";
 
-type View = "applications" | "overview" | "archived";
+type View = "applications" | "overview" | "archived" | "reminders" | "duplicates";
 export default function App() {
   const [session, setSession] = useState<Session | null>(getSession);
   const [authMessage, setAuthMessage] = useState("");
@@ -34,6 +40,7 @@ function Workspace({
   onLogout: (message?: string) => void;
 }) {
   const [view, setView] = useState<View>("applications");
+  const [board, setBoard] = useState(false);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
@@ -45,6 +52,15 @@ function Workspace({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [help, setHelp] = useState(false);
+  const [csv, setCsv] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [bulkNotice, setBulkNotice] = useState("");
+  const [selecting, setSelecting] = useState(false);
+  useEffect(() => {
+    if (!bulkNotice) return;
+    const timer = window.setTimeout(() => setBulkNotice(""), 6000);
+    return () => window.clearTimeout(timer);
+  }, [bulkNotice]);
   const [selected, setSelected] = useState<number | null>(null);
   const [menu, setMenu] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -56,10 +72,12 @@ function Workspace({
     return () => clearTimeout(timer);
   }, [query]);
   useEffect(() => {
+    if (view === "reminders" || view === "duplicates") return;
     const controller = new AbortController();
     setLoading(true);
     setError("");
     const params = new URLSearchParams({
+      layout: board ? "board" : "list",
       q: search,
       status: view === "archived" ? "archived" : filter,
       sort,
@@ -69,6 +87,7 @@ function Workspace({
       signal: controller.signal,
     })
       .then((result) => {
+        if (controller.signal.aborted) return;
         if (page > 1 && result.total <= (page - 1) * result.pageSize) {
           setPage(Math.max(1, Math.ceil(result.total / result.pageSize)));
           return;
@@ -86,7 +105,7 @@ function Workspace({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [session.token, search, filter, sort, page, version, view]);
+  }, [session.token, search, filter, sort, page, version, view, board]);
   useEffect(() => {
     if (view !== "overview") return;
     const controller = new AbortController();
@@ -99,10 +118,12 @@ function Workspace({
     return () => controller.abort();
   }, [session.token, version, view]);
   useEffect(() => {
-    const refresh = () => setVersion((value) => value + 1);
+    const refresh = () => {
+      if (!selecting) setVersion((value) => value + 1);
+    };
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
-  }, []);
+  }, [selecting]);
   useEffect(() => {
     const resize = () => {
       if (window.innerWidth > 1000) setMenu(false);
@@ -130,6 +151,9 @@ function Workspace({
   );
   const emailName = session.email.split("@")[0];
   function navigate(next: View) {
+    if (next !== view && (next === "applications" || next === "archived")) setLoading(true);
+    setBulkNotice("");
+    setBoard(false);
     setView(next);
     setFilter("all");
     setQuery("");
@@ -195,6 +219,20 @@ function Workspace({
             Overview
           </button>
           <button
+            className={`nav-item${view === "reminders" ? " active" : ""}`}
+            aria-current={view === "reminders" ? "page" : undefined}
+            onClick={() => navigate("reminders")}
+          >
+            <Icon name="clock" />
+            Reminders
+          </button>
+          <button className={`nav-item${view === "duplicates" ? " active" : ""}`}
+            aria-current={view === "duplicates" ? "page" : undefined}
+            onClick={() => navigate("duplicates")}>
+            <Icon name="link" />
+            Duplicates
+          </button>
+          <button
             className={`nav-item${view === "archived" ? " active" : ""}`}
             aria-current={view === "archived" ? "page" : undefined}
             onClick={() => navigate("archived")}
@@ -209,7 +247,7 @@ function Workspace({
         <div className="sidebar-bottom">
           <div className="extension-prompt">
             <Icon name="puzzle" size={24} />
-            <h3>Save from LinkedIn</h3>
+            <h3>Save with extension</h3>
             <p>Capture job details as you browse.</p>
             <button
               className="text-button"
@@ -222,6 +260,9 @@ function Workspace({
               <Icon name="arrow" size={16} />
             </button>
           </div>
+          <button className="nav-item" onClick={() => { setMenu(false); setAccountOpen(true); }}>
+            <Icon name="account" />Account settings
+          </button>
           <div className="account">
             <span className="avatar">
               {emailName.slice(0, 2).toUpperCase()}
@@ -256,7 +297,7 @@ function Workspace({
             <span>Workspace</span>
             <Icon name="right" size={12} />
             <strong>
-              {view === "overview"
+              {view === "duplicates" ? "Duplicates" : view === "reminders" ? "Reminders" : view === "overview"
                 ? "Overview"
                 : view === "archived"
                   ? "Archived"
@@ -272,6 +313,14 @@ function Workspace({
           </span>
         </header>
         <main id="main-content" className="main-content">
+          {view === "duplicates" ? (
+            <Duplicates token={session.token} version={version} open={setSelected}
+              expired={() => onLogout("Your session has expired. Sign in to continue.")} />
+          ) : view === "reminders" ? (
+            <Reminders token={session.token} version={version} open={setSelected}
+              browse={() => navigate("applications")}
+              expired={() => onLogout("Your session has expired. Sign in to continue.")} />
+          ) : <>
           <div className="page-heading">
             <div>
               <h1>
@@ -291,7 +340,7 @@ function Workspace({
             </div>
             <button className="button primary" onClick={() => setHelp(true)}>
               <Icon name="plus" size={18} />
-              Save from LinkedIn
+              Save with extension
             </button>
           </div>
           <section className="summary-strip" aria-label="Application summary">
@@ -392,9 +441,11 @@ function Workspace({
             >
               <div className="section-title">
                 <h2>
-                  {view === "archived" ? "Your archive" : "Job list"}
+                  {view === "archived" ? "Your archive" : board ? "Job board" : "Job list"}
                   <span>{data?.total ?? "—"}</span>
                 </h2>
+                <div className="job-actions">
+                <button className="text-button refresh" onClick={() => setCsv(true)}>Import / export</button>
                 <button
                   className="text-button refresh"
                   onClick={() => setVersion(version + 1)}
@@ -407,6 +458,7 @@ function Workspace({
                   />
                   Refresh
                 </button>
+                </div>
               </div>
               <div className="list-toolbar">
                 <div className="search-field">
@@ -414,7 +466,7 @@ function Workspace({
                   <input
                     type="search"
                     aria-label="Search applications"
-                    placeholder="Search roles, companies, or locations…"
+                    placeholder="Search jobs, tags or priority…"
                     maxLength={200}
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
@@ -433,7 +485,21 @@ function Workspace({
                   <option value="company">Company A to Z</option>
                 </select>
               </div>
-              {view !== "archived" && (
+              {view === "applications" && (
+                <div className="layout-switch" role="group" aria-label="Application layout">
+                  {["List", "Board"].map((name) => (
+                    <button key={name} aria-pressed={board === (name === "Board")}
+                      onClick={() => {
+                        if (board === (name === "Board")) return;
+                        setLoading(true);
+                        setBoard(name === "Board");
+                        setPage(1);
+                        setFilter("all");
+                      }}>{name}</button>
+                  ))}
+                </div>
+              )}
+              {view !== "archived" && !board && (
                 <>
                   <select
                     className="mobile-filter"
@@ -480,6 +546,7 @@ function Workspace({
                   </div>
                 </>
               )}
+              {bulkNotice && <p className="bulk-notice" role="status">{bulkNotice}</p>}
               {loading ? (
                 <div className="loading-state" role="status">
                   <div className="skeleton-row" />
@@ -497,43 +564,39 @@ function Workspace({
                     navigate("applications");
                   }}
                 />
+              ) : !error && data && board ? (
+                <Board jobs={data.applications} open={setSelected}
+                  move={async (id, status) => {
+                    try {
+                      await api(`/applications/${id}`, session.token, {
+                        method: "PATCH", body: JSON.stringify({ status }),
+                      });
+                      setData(current => {
+                        const previous = current?.applications.find(job => job.id === id)?.status;
+                        if (!current || !previous || previous === status) return current;
+                        const totals = new Map(current.summary.map(item => [item.status, item.count]));
+                        totals.set(previous, (totals.get(previous) ?? 1) - 1);
+                        totals.set(status, (totals.get(status) ?? 0) + 1);
+                        return {
+                          ...current,
+                          summary: Array.from(totals, ([status, count]) => ({ status, count })),
+                          applications: current.applications.map(job =>
+                            job.id === id ? { ...job, status } : job),
+                        };
+                      });
+                    } catch (err) {
+                      if (err instanceof ApiError && err.status === 401) onLogout();
+                      throw err;
+                    }
+                  }} />
               ) : !error && data ? (
                 <>
-                  <div className="job-table">
-                    <div className="table-head">
-                      <span>Role & company</span>
-                      <span>Location</span>
-                      <span>Status</span>
-                      <span>Saved</span>
-                      <span />
-                    </div>
-                    {data.applications.map((job) => (
-                      <button
-                        className="job-row"
-                        key={job.id}
-                        onClick={() => setSelected(job.id)}
-                        aria-label={`View ${job.snapshot.title} at ${job.snapshot.company || "unknown company"}`}
-                      >
-                        <div className="job-identity">
-                          <Monogram company={job.snapshot.company} />
-                          <div>
-                            <strong>{job.snapshot.title}</strong>
-                            <span>
-                              {job.snapshot.company || "Company not listed"}
-                            </span>
-                          </div>
-                        </div>
-                        <span className="row-location">
-                          {job.snapshot.location || "Not listed"}
-                        </span>
-                        <Badge status={job.status} />
-                        <time className="row-date" dateTime={job.createdAt}>
-                          {date(job.createdAt)}
-                        </time>
-                        <Icon name="right" size={16} className="row-chevron" />
-                      </button>
-                    ))}
-                  </div>
+                  <JobTable jobs={data.applications} open={setSelected} token={session.token} onSelecting={setSelecting}
+                    expired={() => onLogout("Your session has expired. Sign in to continue.")}
+                    saved={message => {
+                      setBulkNotice(message);
+                      setVersion(value => value + 1);
+                    }} />
                   <div className="table-footer">
                     <span>
                       Showing {(page - 1) * data.pageSize + 1}–
@@ -546,7 +609,7 @@ function Workspace({
                         className="icon-button"
                         aria-label="Previous page"
                         disabled={page === 1}
-                        onClick={() => setPage(page - 1)}
+                        onClick={() => { setLoading(true); setPage(page - 1); }}
                       >
                         <Icon name="left" size={16} />
                       </button>
@@ -557,7 +620,7 @@ function Workspace({
                         className="icon-button"
                         aria-label="Next page"
                         disabled={page >= pages}
-                        onClick={() => setPage(page + 1)}
+                        onClick={() => { setLoading(true); setPage(page + 1); }}
                       >
                         <Icon name="right" size={16} />
                       </button>
@@ -567,9 +630,14 @@ function Workspace({
               ) : null}
             </section>
           )}
+          </>}
         </main>
       </div>
       {help && <ExtensionHelp onClose={() => setHelp(false)} />}
+      {accountOpen && <Account token={session.token} close={() => setAccountOpen(false)} logout={onLogout} />}
+      {csv && <CsvTransfer token={session.token} close={() => setCsv(false)}
+        expired={() => onLogout("Your session has expired. Sign in to continue.")}
+        saved={() => setVersion(value => value + 1)} />}
       {selected !== null && (
         <JobDetail
           id={selected}
@@ -631,7 +699,7 @@ function Empty({
       <p>
         {filtered
           ? "Try another search or return to all your applications."
-          : "Found something on LinkedIn? Capture it with the extension. The details will be waiting here."}
+          : "Found a job worth saving? Capture it with the extension. The details will be waiting here."}
       </p>
       <button
         className={`button ${filtered ? "secondary" : "primary"}`}

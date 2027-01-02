@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "bundle:extension": "node package-extension.mjs --bundle",
+    "postbuild": "node package-extension.mjs && node --test package-extension.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -18,6 +20,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "fflate": "^0.8.4",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
   }

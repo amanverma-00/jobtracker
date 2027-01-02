@@ -8,6 +8,11 @@ try {
   await client.query('BEGIN');
   await client.query(await readFile(new URL('../migrations/001_linkedin_capture.sql', import.meta.url), 'utf8'));
   await client.query(await readFile(new URL('../migrations/002_email_reminders.sql', import.meta.url), 'utf8'));
+  await client.query(await readFile(new URL('../migrations/003_application_labels.sql', import.meta.url), 'utf8'));
+  await client.query(await readFile(new URL('../migrations/004_reminder_attempts.sql', import.meta.url), 'utf8'));
+  await client.query(await readFile(new URL('../migrations/005_duplicate_decisions.sql', import.meta.url), 'utf8'));
+  await client.query(await readFile(new URL('../migrations/006_account_security.sql', import.meta.url), 'utf8'));
+  await client.query(await readFile(new URL('../migrations/007_listing_identity.sql', import.meta.url), 'utf8'));
   await client.query('COMMIT');
   console.log('Trackit database migrations applied.');
 } catch (error) {

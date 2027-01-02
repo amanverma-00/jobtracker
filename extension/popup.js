@@ -2,7 +2,7 @@ const $ = (selector) => document.querySelector(selector);
 let draft = null;
 let busy = false;
 const fields = ['status', 'notes'];
-$('.source').textContent = `LinkedIn · v${chrome.runtime.getManifest().version}`;
+$('.source').textContent = `v${chrome.runtime.getManifest().version}`;
 
 async function send(type, data = {}) {
   const response = await chrome.runtime.sendMessage({ type, ...data });
@@ -10,8 +10,13 @@ async function send(type, data = {}) {
   return response.data;
 }
 function notice(message, error = false) {
+  $('#message').classList.remove('duplicate');
   $('#message').textContent = message;
   $('#message').dataset.error = String(error);
+}
+function duplicateNotice() {
+  notice('Already in your tracker. The original saved details were kept.');
+  $('#message').classList.add('duplicate');
 }
 function session(email) {
   $('#auth').hidden = !!email;
@@ -26,7 +31,9 @@ function renderDraft(value) {
   for (const field of fields) $('#job-form').elements[field].value = value[field] || (field === 'status' ? 'saved' : '');
   $('#job-link').href = value.url;
   const link = new URL(value.url);
-  $('#job-link').textContent = `${link.hostname.replace(/^www\./, '')}${link.pathname}`;
+  const source = { indeed: 'Indeed', naukri: 'Naukri', wellfound: 'Wellfound', greenhouse: 'Greenhouse' }[value.sourceWebsite] || 'LinkedIn';
+  $('#job-source').textContent = source + ' listing';
+  $('#job-link').textContent = `${link.hostname.replace(/^www\./, '')}${link.pathname}${link.search}`;
   $('#warnings').replaceChildren(...(value.warnings || []).filter((warning) => /collapsed|incomplete/i.test(warning)).map((warning) => {
     const item = document.createElement('li'); item.textContent = warning; return item;
   }));
@@ -49,13 +56,37 @@ async function act(action) {
     document.querySelectorAll('button, input, textarea, select').forEach((element) => { element.disabled = false; });
   }
 }
+function signupStep(active) {
+  $('#signup-step').hidden = !active;
+  $('#auth-actions').hidden = active;
+  $('#email').readOnly = active;
+  $('#signup-code').required = active;
+  $('#signup-code').value = '';
+}
+async function requestSignup() {
+  const email = $('#email').value;
+  await send('SIGNUP_CODE', { email });
+  await chrome.storage.session.set({ signupEmail: email });
+  signupStep(true);
+  notice('Check your email for a six-digit code. It expires in 15 minutes.');
+}
+$('#resend').onclick = () => void act(requestSignup);
+$('#back').onclick = () => void act(async () => {
+  await chrome.storage.session.remove('signupEmail');
+  signupStep(false);
+  notice('');
+});
 $('#auth-form').addEventListener('submit', (event) => {
   event.preventDefault();
   void act(async () => {
     notice('Connecting…');
-    const result = await send('AUTH', { mode: event.submitter.value, email: $('#email').value, password: $('#password').value });
+    const verifying = !$('#signup-step').hidden;
+    if (!verifying && event.submitter?.value === 'register') return requestSignup();
+    const result = await send('AUTH', { mode: verifying ? 'register' : 'login', email: $('#email').value, password: $('#password').value, code: $('#signup-code').value });
+    await chrome.storage.session.remove('signupEmail');
+    signupStep(false);
     $('#password').value = '';
-    session(result.email); notice('Signed in. Open a LinkedIn job to capture it.');
+    session(result.email); notice('Signed in. Open a job listing to capture it.');
   });
 });
 $('#logout').addEventListener('click', () => void act(async () => {
@@ -77,7 +108,8 @@ $('#job-form').addEventListener('submit', (event) => {
     notice('Saving…');
     const result = await send('SAVE', { job: editedDraft() });
     renderDraft(null);
-    notice(result.duplicate ? 'Already in your tracker. The original saved details were kept.' : 'Saved to your tracker.');
+    if (result.duplicate) duplicateNotice();
+    else notice('Saved to your tracker.');
   });
 });
 $('#copy-report').addEventListener('click', async () => {
@@ -87,4 +119,11 @@ $('#copy-report').addEventListener('click', async () => {
 });
 void act(async () => {
   const state = await send('STATE'); session(state.email); renderDraft(state.draft);
+  const { signupEmail } = await chrome.storage.session.get('signupEmail');
+  if (!state.email && signupEmail) {
+    $('#email').value = signupEmail;
+    signupStep(true);
+    notice('Re-enter your password and the six-digit code from your email.');
+  }
+  if (state.recentDuplicate) duplicateNotice();
 });

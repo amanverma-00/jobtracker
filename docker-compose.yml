@@ -38,6 +38,9 @@ services:
       PORT: 3002
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/trackit
       CORS_ORIGIN: ${CORS_ORIGIN:?Set CORS_ORIGIN in .env.production}
+      GMAIL_USER: ${GMAIL_USER:?Set GMAIL_USER in .env.production}
+      GMAIL_APP_PASSWORD: ${GMAIL_APP_PASSWORD:?Set GMAIL_APP_PASSWORD in .env.production}
+      GMAIL_FROM: ${GMAIL_FROM:?Set GMAIL_FROM in .env.production}
     depends_on:
       db:
         condition: service_healthy

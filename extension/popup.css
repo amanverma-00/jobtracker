@@ -34,6 +34,7 @@ a { color: var(--blue); }
 .warnings li + li { margin-top: 5px; }
 #message { margin: 14px 0; font-size: 13px; overflow-wrap: anywhere; }
 #message:empty { display: none; }
+#message.duplicate { background: #fff5de; color: #704407; border: 1px solid #efd395; border-radius: 10px; padding: 12px; font-weight: 600; }
 #message[data-error="true"] { color: #a02b28; }
 footer { padding: 14px 24px; background: var(--wash); color: var(--muted); font-size: 11px; }
 [hidden] { display: none !important; }

@@ -1,3 +1,5 @@
+export const jobSites = { linkedin: "LinkedIn", indeed: "Indeed", naukri: "Naukri", wellfound: "Wellfound", greenhouse: "Greenhouse" };
+export type JobSite = keyof typeof jobSites;
 export type Status =
   "saved" | "applied" | "interviewing" | "offer" | "rejected" | "archived";
 export type Session = { token: string; email: string };
@@ -5,12 +7,15 @@ export type Job = {
   id: number;
   status: Status;
   notes: string | null;
+  tags?: string[];
+  priority?: "none" | "low" | "medium" | "high";
   createdAt: string;
   updatedAt: string;
   appliedDate: string | null;
   reminderAt: string | null;
   reminderSent: boolean;
   snapshot: {
+    sourceWebsite?: JobSite;
     title: string;
     company: string;
     location: string;
@@ -49,13 +54,14 @@ export async function api<T>(
   options: RequestInit = {},
 ): Promise<T> {
   let response: Response;
-  const apiOrigin = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
   try {
-    response = await fetch(`${apiOrigin}/api${path}`, {
+    response = await fetch(`/api${path}`, {
       ...options,
+      credentials: "same-origin",
       signal: options.signal ?? AbortSignal.timeout(15000),
       headers: {
         "Content-Type": "application/json",
+        "X-Trackit-Web": "1",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...options.headers,
       },

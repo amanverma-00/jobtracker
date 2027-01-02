@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { api, ApiError, date, labels, statuses } from "./api";
+import { api, ApiError, date, labels, statuses, jobSites } from "./api";
 import type { Job, Session, Status } from "./api";
 import { Icon } from "./Icons";
 
@@ -73,7 +73,7 @@ export function ExtensionHelp({ onClose }: { onClose: () => void }) {
         </div>
         <h2>Found a job worth keeping?</h2>
         <p>
-          Save its details from LinkedIn, then come back here to keep track of
+          Save its details with the extension, then come back here to keep track of
           what happens next.
         </p>
         <ol className="setup-steps">
@@ -82,8 +82,7 @@ export function ExtensionHelp({ onClose }: { onClose: () => void }) {
             <span>
               Download and unzip it. Open Chrome's Extensions page, enable
               Developer mode, then choose Load unpacked. Select the folder that
-              contains manifest.json. For this project, that folder is
-              E:\trackit\extension.
+              contains manifest.json.
             </span>
             <a
               className="button secondary"
@@ -95,9 +94,9 @@ export function ExtensionHelp({ onClose }: { onClose: () => void }) {
             </a>
           </li>
           <li>
-            <strong>Capture a LinkedIn job</strong>
+            <strong>Capture a job</strong>
             <span>
-              Sign in with this same Trackit account. Open a job on LinkedIn,
+              Sign in with this same Trackit account. Open a job on LinkedIn, Indeed, Naukri, Wellfound or Greenhouse,
               expand its description, then click Capture current job in the
               extension.
             </span>
@@ -110,6 +109,7 @@ export function ExtensionHelp({ onClose }: { onClose: () => void }) {
             </span>
           </li>
         </ol>
+        <div className="job-site-links">
         <a
           className="button primary"
           href="https://www.linkedin.com/jobs/"
@@ -119,6 +119,16 @@ export function ExtensionHelp({ onClose }: { onClose: () => void }) {
           Open LinkedIn jobs
           <Icon name="external" size={16} />
         </a>
+        <a className="button secondary" href="https://in.indeed.com/" target="_blank" rel="noopener noreferrer">
+          Open Indeed jobs <Icon name="external" size={16} />
+        </a>
+        <a className="button secondary" href="https://www.naukri.com/" target="_blank" rel="noopener noreferrer">
+          Open Naukri <Icon name="external" size={16} />
+        </a>
+        <a className="button secondary" href="https://wellfound.com/jobs" target="_blank" rel="noopener noreferrer">
+          Open Wellfound <Icon name="external" size={16} />
+        </a>
+        </div>
       </div>
     </Dialog>
   );
@@ -176,6 +186,8 @@ export function JobDetail({
   const [job, setJob] = useState<Job | null>(null);
   const [status, setStatus] = useState<Status>("saved");
   const [notes, setNotes] = useState("");
+  const [tags, setTags] = useState("");
+  const [priority, setPriority] = useState<Job["priority"]>("none");
   const [reminderDraft, setReminderDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -188,7 +200,8 @@ export function JobDetail({
     return new Date(time.getTime() - time.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
   };
   const reminderDirty = !!job && reminderDraft !== localReminder(job.reminderAt, job.reminderSent);
-  const dirty = job && (status !== job.status || notes !== (job.notes || "") || reminderDirty);
+  const labelsDirty = job && (tags !== (job.tags || []).join(", ") || priority !== (job.priority || "none"));
+  const dirty = job && (labelsDirty || status !== job.status || notes !== (job.notes || "") || reminderDirty);
   const [confirmClose, setConfirmClose] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -201,6 +214,8 @@ export function JobDetail({
         setJob(application);
         setStatus(application.status);
         setNotes(application.notes || "");
+        setTags((application.tags || []).join(", "));
+        setPriority(application.priority || "none");
         setReminderDraft(localReminder(application.reminderAt, application.reminderSent));
       })
       .catch((error) => {
@@ -220,11 +235,12 @@ export function JobDetail({
     setMessage("");
     try {
       let application = job!;
-      if (status !== application.status || notes !== (application.notes || "")) {
+      if (labelsDirty || status !== application.status || notes !== (application.notes || "")) {
         ({ application } = await api<{ application: Job }>(
           `/applications/${id}`,
           session.token,
-          { method: "PATCH", body: JSON.stringify({ status, notes }) },
+          { method: "PATCH", body: JSON.stringify({ status, notes, priority,
+            tags: tags.split(",").map(tag => tag.trim()).filter(Boolean) }) },
         ));
         setJob(application);
       }
@@ -238,6 +254,8 @@ export function JobDetail({
       setJob(application);
       setStatus(application.status);
       setNotes(application.notes || "");
+      setTags((application.tags || []).join(", "));
+      setPriority(application.priority || "none");
       setReminderDraft(localReminder(application.reminderAt, application.reminderSent));
       setMessage("Changes saved.");
       setConfirmClose(false);
@@ -316,7 +334,7 @@ export function JobDetail({
               target="_blank"
               rel="noopener noreferrer"
             >
-              View LinkedIn listing
+              View {jobSites[job.snapshot.sourceWebsite || "linkedin"]} listing
               <Icon name="external" size={15} />
             </a>
             <div className="detail-fields">
@@ -349,6 +367,18 @@ export function JobDetail({
                   </option>
                 ))}
               </select>
+              <label htmlFor="job-priority">Priority</label>
+              <select id="job-priority" value={priority} disabled={busy}
+                onChange={event => setPriority(event.target.value as Job["priority"])}>
+                <option value="none">No priority</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </select>
+              <label htmlFor="job-tags">Tags</label>
+              <input id="job-tags" value={tags} disabled={busy} placeholder="Remote, Frontend"
+                aria-describedby="tags-help" onChange={event => setTags(event.target.value)} />
+              <small className="notes-hint" id="tags-help">Separate up to 10 tags with commas.</small>
               <label htmlFor="job-notes">Your notes</label>
               <textarea
                 id="job-notes"
@@ -390,7 +420,7 @@ export function JobDetail({
             <section className="detail-section">
               <div className="section-heading">
                 <h3>About the role</h3>
-                <button className="text-button" disabled={busy} onClick={cleanDescription}>Remove page clutter</button>
+                {(job.snapshot.sourceWebsite || "linkedin") === "linkedin" && <button className="text-button" disabled={busy} onClick={cleanDescription}>Remove page clutter</button>}
               </div>
               <p className="description">
                 {job.snapshot.description ||
